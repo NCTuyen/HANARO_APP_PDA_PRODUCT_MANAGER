@@ -42,13 +42,16 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 public class OutgoFragment extends Fragment {
 
     private final int VALID_BARCODE_LEGHTH = 7;
     private final int VALID_BARCODE_POSITION_LEGHTH = 1;
     private final int VALID_BARCODE_INSTRUCTION_LEGHTH = 2;
+    private final int VALID_BZ_BARCODE_LENGTH = 11;
 
     private OutgoViewModel outgoViewModel;
 
@@ -57,6 +60,7 @@ public class OutgoFragment extends Fragment {
     private IntentFilter intentFilter;
 
     private BoxTagListAdapter listAdapter;
+    private final Set<String> checkingBarcodes = new HashSet<>();
 
     public OutgoFragment(){
         //바코드 핸들러 처리.
@@ -258,6 +262,7 @@ public class OutgoFragment extends Fragment {
                         jsonBody.put("type",outgoType.getCode());
                         jsonBody.put("dest",destination.getCode());
                         JSONArray array = new JSONArray();
+                        JSONArray qrRawArray = new JSONArray(); // <-- THÊM
                         for(int i=0; i<listAdapter.getCount(); i++){
                             JSONObject obj = new JSONObject();
                             BoxTagItem item = listAdapter.getItem(i);
@@ -268,10 +273,11 @@ public class OutgoFragment extends Fragment {
                             obj.put("po",item.getPONo());
                             obj.put("position",positionUI.getText().toString());
                             obj.put("instructionId",instructionUI.getText().toString());
-
                             array.put(obj);
+                            qrRawArray.put(item.getScanData()); // <-- THÊM
                         }
                         jsonBody.put("tags",array);
+                        jsonBody.put("qrRaw",qrRawArray); // <-- THÊM
                     }catch (Exception ex){
                         ;
                     }
@@ -309,6 +315,10 @@ public class OutgoFragment extends Fragment {
                         protected void onPostExecute(Object o) {
                             super.onPostExecute(o);
 
+                            if (!isAdded() || getActivity() == null) {
+                                return;
+                            }
+
                             loader.setVisibility(View.INVISIBLE);
                             loader.setIndeterminate(false);
 
@@ -317,7 +327,9 @@ public class OutgoFragment extends Fragment {
                             boolean hasError = result.has("error");
                             if(hasError){
                                 Vibrator v = (Vibrator) getActivity().getSystemService(Context.VIBRATOR_SERVICE);
-                                v.vibrate(300);
+                                if (v != null) {
+                                    v.vibrate(300);
+                                }
                                 String msg = getString(R.string.msg_fail_to_save_outgo);
                                 AlertDialog.Builder dlgBuilder = new AlertDialog.Builder(getActivity());
                                 dlgBuilder.setTitle("Sap vina PRODUCT MANAGER");
@@ -366,74 +378,165 @@ public class OutgoFragment extends Fragment {
         getActivity().unregisterReceiver(this.barcodeBoradcastReceiver);
     }
 
-    private void HandleBarcodeBroadcast(Intent intent){
-        //m3 모바일 pda에 설치된 ScanEmul 앱에서 스캔 결과를 intent broadcasting 하도록 설정한다.
-        // 그러면 스캔시 마다 "m3scannerdata" 이름으로 intent가 브로드캐스팅 된다.
-
-       // String data = intent.getStringExtra("m3scannerdata");
-
-
+    private void HandleBarcodeBroadcast(Intent intent) {
         String data = null;
-        if(intent.hasExtra("m3scannerdata")){
+        if (intent.hasExtra("m3scannerdata")) {
             data = intent.getStringExtra("m3scannerdata");
-        }
-        else{  // honeywell pda는 기본 extrastring이 "data"이다.
+        } else {
             data = intent.getStringExtra("data");
         }
 
-        String[] comps = data.split(",");
+        if (data == null || data.trim().isEmpty()) {
+            return;
+        }
+        data = data.trim();
 
-        if(comps!=null&&comps.length==VALID_BARCODE_POSITION_LEGHTH){
+        // Dùng split(",", -1) để không mất các cột rỗng
+        String[] comps = data.split(",", -1);
+
+        boolean isPosition = (comps.length == VALID_BARCODE_POSITION_LEGHTH);
+        boolean isInstruction = (comps.length == VALID_BARCODE_INSTRUCTION_LEGHTH);
+        boolean isQcStamp = (comps.length == VALID_BARCODE_LEGHTH || comps.length == VALID_BARCODE_LEGHTH - 1);
+        boolean isBzStamp = (comps.length == VALID_BZ_BARCODE_LENGTH || comps.length == VALID_BZ_BARCODE_LENGTH - 1);
+
+        if (isPosition) {
             this.outgoViewModel.getPositionText().setValue(data);
-        }
-        else if(comps!=null&&comps.length==VALID_BARCODE_INSTRUCTION_LEGHTH){
-            this.outgoViewModel.getInstructionText().setValue(comps[1]);
-        }
-        else if(comps!=null&&(comps.length==VALID_BARCODE_LEGHTH||comps.length==VALID_BARCODE_LEGHTH-1)){
-
+        } else if (isInstruction) {
+            this.outgoViewModel.getInstructionText().setValue(comps[1].trim());
+        } else if (isQcStamp || isBzStamp) {
             this.outgoViewModel.getBarcodeText().setValue(data);
 
-            if(listAdapter.contains(data)){
+            if (listAdapter.contains(data) || checkingBarcodes.contains(data)) {
+                showScanError(getString(R.string.already_scan));
+            } else {
+                final String qrRaw = data;
+                final String[] qrComps = comps;
+                final boolean bzFormat = isBzStamp;
+                checkingBarcodes.add(qrRaw);
 
-                Vibrator v = (Vibrator) getActivity().getSystemService(Context.VIBRATOR_SERVICE);
-                v.vibrate(300);
-                String msg = getString(R.string.already_scan);
-                AlertDialog.Builder dlgBuilder = new AlertDialog.Builder(getActivity());
-                dlgBuilder.setTitle("Sap vina PRODUCT MANAGER");
-                dlgBuilder.setMessage(msg);
-                dlgBuilder.setPositiveButton("OK",null);
-                dlgBuilder.create().show();
+                new AsyncTask() {
+                    @Override
+                    protected Object doInBackground(Object[] objects) {
+                        OkHttpClient client = new OkHttpClient();
+                        JSONObject result = new JSONObject();
+                        try {
+                            JSONObject bodyJson = new JSONObject();
+                            bodyJson.put("qrRaw", qrRaw);
+                            RequestBody body = RequestBody.create(
+                                    MediaType.parse("application/json; charset=utf-8"),
+                                    bodyJson.toString());
+                            Request request = new Request.Builder()
+                                    .url(String.format("%s/pda/product/outgo/check", MainActivity.API_SERVER))
+                                    .post(body)
+                                    .build();
+                            Response response = client.newCall(request).execute();
+                            result = new JSONObject(response.body().string());
+                        } catch (Exception ex) {
+                            try {
+                                result.put("error", ex.getMessage());
+                                result.put("success", false);
+                            } catch (Exception e) {
+                            }
+                        }
+                        return result;
+                    }
 
-            }else{
-                String orderID = comps[0];
-                String partNo = comps[1];
-                String maker = "P000005";
-                String lot = comps[2];
-                int amount = Integer.parseInt(comps[4]);
-                String po = comps.length==VALID_BARCODE_LEGHTH?comps[6]:null;
+                    @Override
+                    protected void onPostExecute(Object o) {
+                        super.onPostExecute(o);
+                        checkingBarcodes.remove(qrRaw);
+                        if (!isAdded() || getActivity() == null) {
+                            return;
+                        }
 
-                BoxTagItem tag = new BoxTagItem(data,partNo,orderID,maker,po,lot,amount);
+                        JSONObject result = (JSONObject) o;
 
-                listAdapter.add(tag);
-                outgoViewModel.getBoxCount().setValue(listAdapter.getCount());
-                outgoViewModel.getBarcodeText().setValue("");
+                        if (result.has("error") || !result.optBoolean("success", false)) {
+                            showScanError(getString(R.string.msg_fail_to_check_income));
+                            return;
+                        }
+
+                        // Tem gốc đã bị tách -> không cho quét xuất
+                        if ("SPLIT".equalsIgnoreCase(result.optString("status", ""))) {
+                            showScanError(getString(R.string.wrong_barcode));
+                            return;
+                        }
+
+                        // Tem đã quét xuất kho trước đó
+                        if (result.optInt("isWarehouseOut", 0) == 1) {
+                            showScanError(getString(R.string.already_scan));
+                            return;
+                        }
+
+                        if (listAdapter.contains(qrRaw)) {
+                            showScanError(getString(R.string.already_scan));
+                            return;
+                        }
+
+                        try {
+                            String orderID;
+                            String partNo;
+                            String maker;
+                            String lot;
+                            int amount;
+                            String po;
+
+                            if (bzFormat) {
+                                // Format BZ (11 cột):
+                                // 0:Seq, 1:OrderNo, 2:ProductCode, 3:ProcessingUnitCode, 4:Lot,
+                                // 5:OrderDate, 6:QtyPerBox, 7:1, 8:, 9:ProcessingUnitCode, 10:BoxCode
+                                orderID = qrComps[1].trim();
+                                partNo = qrComps[2].trim();
+                                maker = qrComps[3].trim();
+                                if (maker.isEmpty() && qrComps.length > 9) {
+                                    maker = qrComps[9].trim();
+                                }
+                                if (maker.isEmpty()) {
+                                    maker = "P000005";
+                                }
+                                lot = qrComps[4].trim();
+                                amount = Integer.parseInt(qrComps[6].trim());
+                                po = (qrComps.length >= VALID_BZ_BARCODE_LENGTH && !qrComps[10].trim().isEmpty())
+                                        ? qrComps[10].trim() : null;
+                            } else {
+                                // Format QC cũ (6-7 cột)
+                                orderID = qrComps[0].trim();
+                                partNo = qrComps[1].trim();
+                                maker = "P000005";
+                                lot = qrComps[2].trim();
+                                amount = Integer.parseInt(qrComps[4].trim());
+                                po = (qrComps.length == VALID_BARCODE_LEGHTH && !qrComps[6].trim().isEmpty())
+                                        ? qrComps[6].trim() : null;
+                            }
+
+                            BoxTagItem tag = new BoxTagItem(qrRaw, partNo, orderID, maker, po, lot, amount);
+                            listAdapter.add(tag);
+                            outgoViewModel.getBoxCount().setValue(listAdapter.getCount());
+                            outgoViewModel.getBarcodeText().setValue("");
+                        } catch (Exception ex) {
+                            showScanError(getString(R.string.wrong_barcode));
+                        }
+                    }
+                }.execute();
             }
-
-
-        }
-        else{
+        } else {
             this.outgoViewModel.getBarcodeText().setValue(data);
-            Vibrator v = (Vibrator) getActivity().getSystemService(Context.VIBRATOR_SERVICE);
-            v.vibrate(300);
-            String msg = getString(R.string.wrong_barcode);
-            AlertDialog.Builder dlgBuilder = new AlertDialog.Builder(getActivity());
-            dlgBuilder.setTitle("Sap vina PRODUCT MANAGER");
-            dlgBuilder.setMessage(msg);
-            dlgBuilder.setPositiveButton("OK",null);
-            dlgBuilder.create().show();
-            //Toast.makeText(getActivity(),msg,Toast.LENGTH_LONG).show();
+            showScanError(getString(R.string.wrong_barcode));
         }
+    }
 
-
+    private void showScanError(String msg) {
+        if (!isAdded() || getActivity() == null) {
+            return;
+        }
+        Vibrator v = (Vibrator) getActivity().getSystemService(Context.VIBRATOR_SERVICE);
+        if (v != null) {
+            v.vibrate(300);
+        }
+        AlertDialog.Builder dlgBuilder = new AlertDialog.Builder(getActivity());
+        dlgBuilder.setTitle("Sap vina PRODUCT MANAGER");
+        dlgBuilder.setMessage(msg);
+        dlgBuilder.setPositiveButton("OK", null);
+        dlgBuilder.create().show();
     }
 }

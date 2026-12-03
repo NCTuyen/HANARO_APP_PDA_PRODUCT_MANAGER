@@ -45,12 +45,15 @@ import org.json.JSONObject;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 public class IncomeFragment extends Fragment {
 
     private final int VALID_BARCODE_LEGHTH = 7;
     private final int VALID_BARCODE_POSITION_LEGHTH = 1;
+    private final int VALID_BZ_BARCODE_LENGTH = 11;
     private IncomeViewModel incomeViewModel;
 
     private SimpleDateFormat fmt;
@@ -59,6 +62,7 @@ public class IncomeFragment extends Fragment {
     private IntentFilter intentFilter;
 
     private BoxTagListAdapter listAdapter;
+    private final Set<String> checkingBarcodes = new HashSet<>();
     public IncomeFragment(){
 
 
@@ -331,38 +335,37 @@ public class IncomeFragment extends Fragment {
     }
 
 
-    private void HandleBarcodeBroadcast(Intent intent){
-        //m3 모바일 pda에 설치된 ScanEmul 앱에서 스캔 결과를 intent broadcasting 하도록 설정한다.
-        // 그러면 스캔시 마다 "m3scannerdata" 이름으로 intent가 브로드캐스팅 된다.
-
+    private void HandleBarcodeBroadcast(Intent intent) {
         String data = null;
-        if(intent.hasExtra("m3scannerdata")){
+        if (intent.hasExtra("m3scannerdata")) {
             data = intent.getStringExtra("m3scannerdata");
-        }
-        else{  // honeywell pda는 기본 extrastring이 "data"이다.
+        } else {
             data = intent.getStringExtra("data");
         }
 
-        String[] comps = data.split(",");
-
-        if(comps!=null&&comps.length==VALID_BARCODE_POSITION_LEGHTH){
-            this.incomeViewModel.getPositionText().setValue(data);
+        if (data == null || data.trim().isEmpty()) {
+            return;
         }
-        else if(comps!=null&&(comps.length==VALID_BARCODE_LEGHTH||comps.length==VALID_BARCODE_LEGHTH-1)){
-            this.incomeViewModel.getBarcodeText().setValue(data);
-            if(listAdapter.contains(data)){
-                Vibrator v = (Vibrator) getActivity().getSystemService(Context.VIBRATOR_SERVICE);
-                v.vibrate(300);
-                String msg = getString(R.string.already_scan);
-                AlertDialog.Builder dlgBuilder = new AlertDialog.Builder(getActivity());
-                dlgBuilder.setTitle("Sap vina PRODUCT MANAGER");
-                dlgBuilder.setMessage(msg);
-                dlgBuilder.setPositiveButton("OK",null);
-                dlgBuilder.create().show();
+        data = data.trim();
 
-            }else{
+        // Dùng split(",", -1) để không làm mất các cột rỗng (vd: OrderNo, OrderDate, cột 8)
+        String[] comps = data.split(",", -1);
+
+        boolean isPosition = (comps.length == VALID_BARCODE_POSITION_LEGHTH);
+        boolean isQcStamp = (comps.length == VALID_BARCODE_LEGHTH || comps.length == VALID_BARCODE_LEGHTH - 1);
+        boolean isBzStamp = (comps.length == VALID_BZ_BARCODE_LENGTH || comps.length == VALID_BZ_BARCODE_LENGTH - 1);
+
+        if (isPosition) {
+            this.incomeViewModel.getPositionText().setValue(data);
+        } else if (isQcStamp || isBzStamp) {
+            this.incomeViewModel.getBarcodeText().setValue(data);
+            if (listAdapter.contains(data) || checkingBarcodes.contains(data)) {
+                showScanError(getString(R.string.already_scan));
+            } else {
                 final String qrRaw = data;
                 final String[] qrComps = comps;
+                final boolean bzFormat = isBzStamp;
+                checkingBarcodes.add(qrRaw);
 
                 new AsyncTask() {
                     @Override
@@ -394,6 +397,11 @@ public class IncomeFragment extends Fragment {
                     @Override
                     protected void onPostExecute(Object o) {
                         super.onPostExecute(o);
+                        checkingBarcodes.remove(qrRaw);
+                        if (!isAdded() || getActivity() == null) {
+                            return;
+                        }
+
                         JSONObject result = (JSONObject) o;
 
                         if (result.has("error") || !result.optBoolean("success", false)) {
@@ -401,18 +409,58 @@ public class IncomeFragment extends Fragment {
                             return;
                         }
 
+                        // Tem gốc đã bị tách -> không cho quét nhập
+                        if ("SPLIT".equalsIgnoreCase(result.optString("status", ""))) {
+                            showScanError(getString(R.string.wrong_barcode));
+                            return;
+                        }
+
+                        // Tem đã quét nhập kho trước đó
                         if (result.optInt("isWarehouseIn", 0) == 1) {
                             showScanError(getString(R.string.already_warehouse_in));
                             return;
                         }
 
+                        if (listAdapter.contains(qrRaw)) {
+                            showScanError(getString(R.string.already_scan));
+                            return;
+                        }
+
                         try {
-                            String orderID = qrComps[0];
-                            String partNo = qrComps[1];
-                            String maker = "P000005";
-                            String lot = qrComps[2];
-                            int amount = Integer.parseInt(qrComps[4]);
-                            String po = qrComps.length == VALID_BARCODE_LEGHTH ? qrComps[6] : null;
+                            String orderID;
+                            String partNo;
+                            String maker;
+                            String lot;
+                            int amount;
+                            String po;
+
+                            if (bzFormat) {
+                                // Format BZ (11 cột):
+                                // 0:Seq, 1:OrderNo, 2:ProductCode, 3:ProcessingUnitCode, 4:Lot,
+                                // 5:OrderDate, 6:QtyPerBox, 7:1, 8:, 9:ProcessingUnitCode, 10:BoxCode
+                                orderID = qrComps[1].trim();
+                                partNo = qrComps[2].trim();
+                                maker = qrComps[3].trim();
+                                if (maker.isEmpty() && qrComps.length > 9) {
+                                    maker = qrComps[9].trim();
+                                }
+                                if (maker.isEmpty()) {
+                                    maker = "P000005";
+                                }
+                                lot = qrComps[4].trim();
+                                amount = Integer.parseInt(qrComps[6].trim());
+                                po = (qrComps.length >= VALID_BZ_BARCODE_LENGTH && !qrComps[10].trim().isEmpty())
+                                        ? qrComps[10].trim() : null;
+                            } else {
+                                // Format QC cũ (6-7 cột)
+                                orderID = qrComps[0].trim();
+                                partNo = qrComps[1].trim();
+                                maker = "P000005";
+                                lot = qrComps[2].trim();
+                                amount = Integer.parseInt(qrComps[4].trim());
+                                po = (qrComps.length == VALID_BARCODE_LEGHTH && !qrComps[6].trim().isEmpty())
+                                        ? qrComps[6].trim() : null;
+                            }
 
                             BoxTagItem tag = new BoxTagItem(qrRaw, partNo, orderID, maker, po, lot, amount);
                             listAdapter.add(tag);
@@ -424,28 +472,20 @@ public class IncomeFragment extends Fragment {
                     }
                 }.execute();
             }
-
-
-        }
-        else{
+        } else {
             this.incomeViewModel.getBarcodeText().setValue(data);
-            Vibrator v = (Vibrator) getActivity().getSystemService(Context.VIBRATOR_SERVICE);
-            v.vibrate(300);
-            String msg = getString(R.string.wrong_barcode);
-            AlertDialog.Builder dlgBuilder = new AlertDialog.Builder(getActivity());
-            dlgBuilder.setTitle("Sap vina MATERIAL MANAGER");
-            dlgBuilder.setMessage(msg);
-            dlgBuilder.setPositiveButton("OK",null);
-            dlgBuilder.create().show();
-            //Toast.makeText(getActivity(),msg,Toast.LENGTH_LONG).show();
+            showScanError(getString(R.string.wrong_barcode));
         }
-
-
     }
 
     private void showScanError(String msg) {
+        if (!isAdded() || getActivity() == null) {
+            return;
+        }
         Vibrator v = (Vibrator) getActivity().getSystemService(Context.VIBRATOR_SERVICE);
-        v.vibrate(300);
+        if (v != null) {
+            v.vibrate(300);
+        }
         AlertDialog.Builder dlgBuilder = new AlertDialog.Builder(getActivity());
         dlgBuilder.setTitle("Sap vina PRODUCT MANAGER");
         dlgBuilder.setMessage(msg);

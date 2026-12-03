@@ -1,6 +1,6 @@
 <resources>
     <!--string name="api_server">http://192.168.0.108:8080/Hanaro/api</string-->
-    <string name="app_name">Product Manager V2.0</string>
+    <string name="app_name">Product Manager V2</string>
 
     <string name="no_income_type">Please select [Income Type]</string>
     <string name="wrong_barcode">Invalid Barcode! Please scan SAP VINA product box tag.</string>
