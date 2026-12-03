@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<navigation xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/mobile_navigation"
+    app:startDestination="@+id/nav_income">
+
+    <fragment
+        android:id="@+id/nav_income"
+        android:name="com.samsong.app.product.ui.income.IncomeFragment"
+        android:label="@string/menu_income"
+        tools:layout="@layout/fragment_income" />
+
+    <fragment
+        android:id="@+id/nav_outgo"
+        android:name="com.samsong.app.product.ui.outgo.OutgoFragment"
+        android:label="@string/menu_outgo"
+        tools:layout="@layout/fragment_outgo" />
+        
+    <fragment
+        android:id="@+id/nav_outsourced_income"
+        android:name="com.samsong.app.product.ui.outsourced.OutsourcedIncomeFragment"
+        android:label="@string/menu_outsourced_income"
+        tools:layout="@layout/fragment_outsourced_income" />
+
+
+<!--    <fragment-->
+<!--        android:id="@+id/nav_slideshow"-->
+<!--        android:name="com.samsong.app.material.ui.slideshow.SlideshowFragment"-->
+<!--        android:label="@string/menu_slideshow"-->
+<!--        tools:layout="@layout/fragment_slideshow" />-->
+
+<!--    <fragment-->
+<!--        android:id="@+id/nav_tools"-->
+<!--        android:name="com.samsong.app.material.ui.tools.ToolsFragment"-->
+<!--        android:label="@string/menu_tools"-->
+<!--        tools:layout="@layout/fragment_tools" />-->
+
+<!--    <fragment-->
+<!--        android:id="@+id/nav_share"-->
+<!--        android:name="com.samsong.app.material.ui.share.ShareFragment"-->
+<!--        android:label="@string/menu_share"-->
+<!--        tools:layout="@layout/fragment_share" />-->
+
+<!--    <fragment-->
+<!--        android:id="@+id/nav_send"-->
+<!--        android:name="com.samsong.app.material.ui.send.SendFragment"-->
+<!--        android:label="@string/menu_send"-->
+<!--        tools:layout="@layout/fragment_send" />-->
+</navigation>

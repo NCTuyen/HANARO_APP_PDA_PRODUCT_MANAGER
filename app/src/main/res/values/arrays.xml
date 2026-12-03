@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <string-array name="input_type">
+        <item value="1">일반 입고</item>
+        <item value="2">반품 입고</item>
+
+    </string-array>
+
+</resources>

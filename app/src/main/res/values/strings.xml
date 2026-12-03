@@ -1,0 +1,41 @@
+<resources>
+    <!--string name="api_server">http://192.168.0.108:8080/Hanaro/api</string-->
+    <string name="app_name">Product Manager V2.0</string>
+
+    <string name="no_income_type">Please select [Income Type]</string>
+    <string name="wrong_barcode">Invalid Barcode! Please scan SAP VINA product box tag.</string>
+    <string name="already_scan">This barcode is scanned already.</string>
+    <string name="already_warehouse_in">This QR code has already been warehouse-in.</string>
+    <string name="msg_fail_to_check_income">Fail to check warehouse-in status.</string>
+    <string name="confirm_list_reset">Do you want to clear scan list?</string>
+    <string name="navigation_drawer_open">Open navigation drawer</string>
+    <string name="navigation_drawer_close">Close navigation drawer</string>
+    <string name="nav_header_title">PRODUCT MANAGER</string>
+    <string name="nav_header_subtitle">SAP VINA</string>
+    <string name="nav_header_desc">Navigation header</string>
+    <string name="action_settings">Settings</string>
+
+    <string name="menu_income">PRODUCT INCOME</string>
+    <string name="menu_outsourced_income">OUTSOURCED PRODUCT INCOME</string>
+    <string name="menu_outgo">PRODUCT OUTGO</string>
+    <string name="menu_slideshow">Slideshow</string>
+
+    <string name="outsourced_income_type">Outsourced Income Type</string>
+    <string name="no_outsourced_income_type">Please select [Outsourced Income Type]</string>
+    <string name="wrong_outsourced_barcode">Invalid QR! Please scan outsourced product stamp QR.</string>
+    <string name="msg_fail_to_save_outsourced_income">Fail to save outsourced income</string>
+    <string name="msg_success_to_save_outsourced_income">Outsourced income saved successfully.</string>
+
+    <string name="msg_fail_to_save_income">Fail to save income</string>
+    <string name="msg_success_to_save_income">Income saved successfully.</string>
+    <string name="msg_fail_to_save_outgo">Fail to save outgo</string>
+    <string name="msg_success_to_save_outgo">Outgo saved successfully.</string>
+    <string name="outgo_type">Outgo Type</string>
+    <string name="no_outgo_type">Please select [Outgo Type].</string>
+    <string name="no_outgo_line">Please select a line to outgo.</string>
+    <string name="no_outgo_destination">Please select outgo destination.</string>
+    <string name="hint_position">Position</string>
+    <string name="hint_instruction">Instruction</string>
+
+
+</resources>

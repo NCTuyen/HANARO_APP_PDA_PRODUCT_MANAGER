@@ -1,0 +1,473 @@
+package com.samsong.app.product.ui.income;
+
+import android.app.AlertDialog;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.DialogInterface;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.os.AsyncTask;
+import android.os.Bundle;
+import android.os.Vibrator;
+import android.text.InputType;
+import android.util.Log;
+import android.view.KeyEvent;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.AdapterView;
+import android.widget.ArrayAdapter;
+import android.widget.Button;
+import android.widget.ListView;
+import android.widget.ProgressBar;
+import android.widget.Spinner;
+import android.widget.TextView;
+
+import androidx.annotation.Nullable;
+import androidx.annotation.NonNull;
+import androidx.fragment.app.Fragment;
+import androidx.lifecycle.Observer;
+import androidx.lifecycle.ViewModelProviders;
+
+import com.samsong.app.product.BoxTagListAdapter;
+import com.samsong.app.product.MainActivity;
+import com.samsong.app.product.model.BoxTagItem;
+import com.samsong.app.product.model.CodeAndValueItem;
+import com.samsong.app.product.R;
+import com.squareup.okhttp.MediaType;
+import com.squareup.okhttp.OkHttpClient;
+import com.squareup.okhttp.Request;
+import com.squareup.okhttp.RequestBody;
+import com.squareup.okhttp.Response;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.List;
+
+public class IncomeFragment extends Fragment {
+
+    private final int VALID_BARCODE_LEGHTH = 7;
+    private final int VALID_BARCODE_POSITION_LEGHTH = 1;
+    private IncomeViewModel incomeViewModel;
+
+    private SimpleDateFormat fmt;
+
+    private BroadcastReceiver barcodeBoradcastReceiver;
+    private IntentFilter intentFilter;
+
+    private BoxTagListAdapter listAdapter;
+    public IncomeFragment(){
+
+
+        //바코드 핸들러 처리.
+        //바코드 스캔에 대한 인텐트 브로드캐스팅을 리스닝한다.
+        this.barcodeBoradcastReceiver = new BroadcastReceiver(){
+            @Override
+            public void onReceive(Context context, Intent intent) {
+
+                HandleBarcodeBroadcast(intent);
+
+            }
+        };
+
+        // 스캔 방송 청취 준비.
+        this.intentFilter = new IntentFilter();
+        intentFilter.addAction("com.android.server.scannerservice.broadcast");
+
+    }
+
+    public View onCreateView(@NonNull LayoutInflater inflater,
+                             ViewGroup container, Bundle savedInstanceState) {
+        //this.fmt = new SimpleDateFormat("yyyy-MM-dd");
+
+        //모델 뷰 등록.
+        incomeViewModel =
+                ViewModelProviders.of(this).get(IncomeViewModel.class);
+
+
+        final View root = inflater.inflate(R.layout.fragment_income, container, false);
+
+
+        // 바코드, 위치 창 바인딩.
+        final TextView positionUI = root.findViewById(R.id.te_position);
+        positionUI.setInputType(InputType.TYPE_NULL);
+        incomeViewModel.getPositionText().observe(this, new Observer<String>() {
+            @Override
+            public void onChanged(@Nullable String s) {
+                positionUI.setText(s);
+            }
+        });
+
+        final TextView barcodeUI = root.findViewById(R.id.te_barcode);
+        barcodeUI.setInputType(InputType.TYPE_NULL);
+        incomeViewModel.getBarcodeText().observe(this, new Observer<String>() {
+            @Override
+            public void onChanged(@Nullable String s) {
+                barcodeUI.setText(s);
+            }
+        });
+
+//        barcodeUI.setOnKeyListener(new View.OnKeyListener() {
+//            @Override
+//            public boolean onKey(View view, int i, KeyEvent keyEvent) {
+//                if(i == KeyEvent.KEYCODE_ENTER){
+//                    Log.v("ZZZZ" ,"adfadf");
+//                }
+//                return false;
+//            }
+//        });
+
+
+        //입고 유형 바인딩.
+        final Spinner incomeTypeSpinner = root.findViewById(R.id.outgoType);
+
+        incomeViewModel.getIncomeList().observe(this, new Observer<List<CodeAndValueItem>>() {
+            @Override
+            public void onChanged(List<CodeAndValueItem> maps) {
+                ArrayAdapter<CodeAndValueItem> adapter = new ArrayAdapter<>(getContext(),android.R.layout.simple_spinner_dropdown_item,maps);
+                adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+                incomeTypeSpinner.setAdapter(adapter);
+            }
+        });
+
+        //박스 수량 바인딩.
+        final TextView boxCount = root.findViewById(R.id.tv_box);
+        incomeViewModel.getBoxCount().observe(this, new Observer<Integer>() {
+            @Override
+            public void onChanged(Integer count) {
+                boxCount.setText(count.toString());
+            }
+        });
+
+
+
+
+        //리스트 바인딩.
+        final ListView bufferList= root.findViewById(R.id.list_buffer);
+
+        final List<BoxTagItem> list = new ArrayList<>();
+
+        //list.add(new BoxTagItem("test","CUTA03-2600NNB-02V","ABCDADF-1","S00112","P000001","P12123","OA11AA01",3000));
+
+        this.listAdapter = new BoxTagListAdapter(this.getActivity(),list);
+        bufferList.setAdapter(listAdapter);
+
+        bufferList.setOnItemLongClickListener(new AdapterView.OnItemLongClickListener() {
+            @Override
+            public boolean onItemLongClick(AdapterView<?> adapterView, View view, int i, long l) {
+                final BoxTagItem item = listAdapter.getItem(i);
+                String msg = String.format("Do want to delete this item? [No:%s,Lot:%s,Qty:%d]?",item.getPartNo(),item.getLot(),item.getAmount());
+                AlertDialog.Builder dlgBuilder = new AlertDialog.Builder(getActivity());
+                dlgBuilder.setTitle("Sap vina MATERIAL MANAGER");
+                dlgBuilder.setMessage(msg);
+                dlgBuilder.setPositiveButton("OK", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialogInterface, int i) {
+                        listAdapter.remove(item);
+                        incomeViewModel.getBoxCount().setValue(listAdapter.getCount());
+                    }
+                });
+                dlgBuilder.setNegativeButton("CANCEL",null);
+                dlgBuilder.create().show();
+                return true;
+            }
+        });
+
+
+        //list clear 버튼 이벤트.
+        final Button resetButton = root.findViewById(R.id.btn_reset);
+
+        resetButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View view) {
+                if(listAdapter.getCount()>0){
+                    AlertDialog.Builder builder = new AlertDialog.Builder(getContext());
+                    builder.setTitle(getString(R.string.app_name));
+                    builder.setMessage(getString(R.string.confirm_list_reset));
+                    builder.setPositiveButton("OK", new DialogInterface.OnClickListener() {
+                        @Override
+                        public void onClick(DialogInterface dialogInterface, int i) {
+
+                            //barcodeUI.setText("");
+                            incomeViewModel.getBoxCount().setValue(0);
+                            incomeViewModel.getBarcodeText().setValue("");
+                            incomeViewModel.getPositionText().setValue("");
+                            listAdapter.clear();
+                        }
+                    });
+                    builder.setNegativeButton("CANCEL",null);
+
+                    builder.show();
+                }
+            }
+        });
+
+        // 저장버튼 이벤트.
+        final Button saveButton = root.findViewById(R.id.btn_save);
+        saveButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View view) {
+
+                if(listAdapter.getCount()>0){
+                    // 먼저 저장할 내용을 json 형태로 준비한다.
+                    final JSONObject jsonBody = new JSONObject();
+
+                    final Spinner incomeTypeSpinner = root.findViewById(R.id.outgoType);
+
+                    CodeAndValueItem inputType = (CodeAndValueItem)(incomeTypeSpinner.getSelectedItem());
+
+                    // 입고유형 없이는 저장하지 않는다.
+                    if(inputType==null){
+                        Vibrator v = (Vibrator) getActivity().getSystemService(Context.VIBRATOR_SERVICE);
+                        v.vibrate(300);
+                        String msg = getString(R.string.no_income_type);
+                        AlertDialog.Builder dlgBuilder = new AlertDialog.Builder(getActivity());
+                        dlgBuilder.setTitle("Sap vina PRODUCT MANAGER");
+                        dlgBuilder.setMessage(msg);
+                        dlgBuilder.setPositiveButton("OK",null);
+                        dlgBuilder.create().show();
+                        return;
+                    }
+                    try{
+                        jsonBody.put("type",inputType.getCode());
+                        JSONArray array = new JSONArray();
+                        JSONArray qrRawArray = new JSONArray();
+                        for(int i=0; i<listAdapter.getCount(); i++){
+                            JSONObject obj = new JSONObject();
+                            BoxTagItem item = listAdapter.getItem(i);
+                            obj.put("order",item.getOrderID());
+                            obj.put("po",item.getPONo());
+                            obj.put("item",item.getPartNo());
+                            obj.put("lot",item.getLot());
+                            obj.put("amount",item.getAmount());
+                            obj.put("maker",item.getManufactureCode());
+                            obj.put("position",positionUI.getText().toString());
+                            array.put(obj);
+                            // raw QR string from HandleBarcodeBroadcast intent
+                            qrRawArray.put(item.getScanData());
+                        }
+                        jsonBody.put("tags",array);
+                        jsonBody.put("qrRaw",qrRawArray);
+
+                    }catch (Exception ex){
+                        ;
+                    }
+
+                        // db에 저장 요청을 한다.
+                        final ProgressBar loader = (ProgressBar)root.findViewById(R.id.pb_loader);
+                        loader.setVisibility(View.VISIBLE);
+                        loader.setIndeterminate(true);
+                        AsyncTask apiTask = new AsyncTask() {
+                            @Override
+                            protected Object doInBackground(Object[] objects) {
+                                OkHttpClient client = new OkHttpClient();
+
+                                RequestBody body = RequestBody.create(MediaType.parse("application/json; charset=utf-8"),jsonBody.toString());
+                                Request request = new Request.Builder()
+                                        .url(String.format("%s/pda/product/income",MainActivity.API_SERVER))
+                                        .post(body)
+                                        .build();
+
+                                Response response = null;
+                                JSONObject result = new JSONObject();
+                                try{
+                                    response = client.newCall(request).execute();
+
+                                    result= new JSONObject(response.body().string());
+
+                                }catch (Exception ex){
+                                    try{result.put("error",ex.getMessage());}catch (Exception e){}
+                                }
+
+                                return result;
+                            }
+
+                            @Override
+                            protected void onPostExecute(Object o) {
+                                super.onPostExecute(o);
+
+                                loader.setVisibility(View.INVISIBLE);
+                                loader.setIndeterminate(false);
+
+                                JSONObject result = (JSONObject)o;
+
+                                boolean hasError = result.has("error");
+                                if(hasError){
+                                    Vibrator v = (Vibrator) getActivity().getSystemService(Context.VIBRATOR_SERVICE);
+                                    v.vibrate(300);
+                                    String msg = getString(R.string.msg_fail_to_save_income);
+                                    AlertDialog.Builder dlgBuilder = new AlertDialog.Builder(getActivity());
+                                    dlgBuilder.setTitle("Sap vina PRODUCT MANAGER");
+                                    dlgBuilder.setMessage(msg);
+                                    dlgBuilder.setPositiveButton("OK",null);
+                                    dlgBuilder.create().show();
+                                    return;
+                                }else{
+                                    String msg = getString(R.string.msg_success_to_save_income);
+                                    AlertDialog.Builder dlgBuilder = new AlertDialog.Builder(getActivity());
+                                    dlgBuilder.setTitle("Sap vina PRODUCT MANAGER");
+                                    dlgBuilder.setMessage(msg);
+                                    dlgBuilder.setPositiveButton("OK",null);
+                                    dlgBuilder.create().show();
+
+                                    incomeViewModel.getBarcodeText().setValue("");
+                                    incomeViewModel.getBoxCount().setValue(0);
+                                    incomeViewModel.getPositionText().setValue("");
+                                    listAdapter.clear();
+                                }
+
+                            }
+                        }.execute();
+                }
+
+            }
+        });
+
+
+        return root;
+    }
+
+
+    private void HandleBarcodeBroadcast(Intent intent){
+        //m3 모바일 pda에 설치된 ScanEmul 앱에서 스캔 결과를 intent broadcasting 하도록 설정한다.
+        // 그러면 스캔시 마다 "m3scannerdata" 이름으로 intent가 브로드캐스팅 된다.
+
+        String data = null;
+        if(intent.hasExtra("m3scannerdata")){
+            data = intent.getStringExtra("m3scannerdata");
+        }
+        else{  // honeywell pda는 기본 extrastring이 "data"이다.
+            data = intent.getStringExtra("data");
+        }
+
+        String[] comps = data.split(",");
+
+        if(comps!=null&&comps.length==VALID_BARCODE_POSITION_LEGHTH){
+            this.incomeViewModel.getPositionText().setValue(data);
+        }
+        else if(comps!=null&&(comps.length==VALID_BARCODE_LEGHTH||comps.length==VALID_BARCODE_LEGHTH-1)){
+            this.incomeViewModel.getBarcodeText().setValue(data);
+            if(listAdapter.contains(data)){
+                Vibrator v = (Vibrator) getActivity().getSystemService(Context.VIBRATOR_SERVICE);
+                v.vibrate(300);
+                String msg = getString(R.string.already_scan);
+                AlertDialog.Builder dlgBuilder = new AlertDialog.Builder(getActivity());
+                dlgBuilder.setTitle("Sap vina PRODUCT MANAGER");
+                dlgBuilder.setMessage(msg);
+                dlgBuilder.setPositiveButton("OK",null);
+                dlgBuilder.create().show();
+
+            }else{
+                final String qrRaw = data;
+                final String[] qrComps = comps;
+
+                new AsyncTask() {
+                    @Override
+                    protected Object doInBackground(Object[] objects) {
+                        OkHttpClient client = new OkHttpClient();
+                        JSONObject result = new JSONObject();
+                        try {
+                            JSONObject bodyJson = new JSONObject();
+                            bodyJson.put("qrRaw", qrRaw);
+                            RequestBody body = RequestBody.create(
+                                    MediaType.parse("application/json; charset=utf-8"),
+                                    bodyJson.toString());
+                            Request request = new Request.Builder()
+                                    .url(String.format("%s/pda/product/income/check", MainActivity.API_SERVER))
+                                    .post(body)
+                                    .build();
+                            Response response = client.newCall(request).execute();
+                            result = new JSONObject(response.body().string());
+                        } catch (Exception ex) {
+                            try {
+                                result.put("error", ex.getMessage());
+                                result.put("success", false);
+                            } catch (Exception e) {
+                            }
+                        }
+                        return result;
+                    }
+
+                    @Override
+                    protected void onPostExecute(Object o) {
+                        super.onPostExecute(o);
+                        JSONObject result = (JSONObject) o;
+
+                        if (result.has("error") || !result.optBoolean("success", false)) {
+                            showScanError(getString(R.string.msg_fail_to_check_income));
+                            return;
+                        }
+
+                        if (result.optInt("isWarehouseIn", 0) == 1) {
+                            showScanError(getString(R.string.already_warehouse_in));
+                            return;
+                        }
+
+                        try {
+                            String orderID = qrComps[0];
+                            String partNo = qrComps[1];
+                            String maker = "P000005";
+                            String lot = qrComps[2];
+                            int amount = Integer.parseInt(qrComps[4]);
+                            String po = qrComps.length == VALID_BARCODE_LEGHTH ? qrComps[6] : null;
+
+                            BoxTagItem tag = new BoxTagItem(qrRaw, partNo, orderID, maker, po, lot, amount);
+                            listAdapter.add(tag);
+                            incomeViewModel.getBoxCount().setValue(listAdapter.getCount());
+                            incomeViewModel.getBarcodeText().setValue("");
+                        } catch (Exception ex) {
+                            showScanError(getString(R.string.wrong_barcode));
+                        }
+                    }
+                }.execute();
+            }
+
+
+        }
+        else{
+            this.incomeViewModel.getBarcodeText().setValue(data);
+            Vibrator v = (Vibrator) getActivity().getSystemService(Context.VIBRATOR_SERVICE);
+            v.vibrate(300);
+            String msg = getString(R.string.wrong_barcode);
+            AlertDialog.Builder dlgBuilder = new AlertDialog.Builder(getActivity());
+            dlgBuilder.setTitle("Sap vina MATERIAL MANAGER");
+            dlgBuilder.setMessage(msg);
+            dlgBuilder.setPositiveButton("OK",null);
+            dlgBuilder.create().show();
+            //Toast.makeText(getActivity(),msg,Toast.LENGTH_LONG).show();
+        }
+
+
+    }
+
+    private void showScanError(String msg) {
+        Vibrator v = (Vibrator) getActivity().getSystemService(Context.VIBRATOR_SERVICE);
+        v.vibrate(300);
+        AlertDialog.Builder dlgBuilder = new AlertDialog.Builder(getActivity());
+        dlgBuilder.setTitle("Sap vina PRODUCT MANAGER");
+        dlgBuilder.setMessage(msg);
+        dlgBuilder.setPositiveButton("OK", null);
+        dlgBuilder.create().show();
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+
+        //불필요한 행동을 줄이려면 로트입력 플래그먼트에서만 바코드 브로드캐스팅을 리스닝 한다.
+        getActivity().registerReceiver(this.barcodeBoradcastReceiver,intentFilter);
+
+
+    }
+
+    @Override
+    public void onPause() {
+        super.onPause();
+
+        //불필요한 행동을 줄이려면 로트입력 플래그먼트에서만 바코드 브로드캐스팅을 리스닝 한다.
+        getActivity().unregisterReceiver(this.barcodeBoradcastReceiver);
+    }
+}
