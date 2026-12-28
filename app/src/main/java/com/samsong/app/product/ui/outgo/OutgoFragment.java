@@ -49,6 +49,7 @@ import java.util.Set;
 public class OutgoFragment extends Fragment {
 
     private final int VALID_BARCODE_LEGHTH = 7;
+    private final int VALID_QC_EXTENDED_BARCODE_LENGTH = 9;
     private final int VALID_BARCODE_POSITION_LEGHTH = 1;
     private final int VALID_BARCODE_INSTRUCTION_LEGHTH = 2;
     private final int VALID_BZ_BARCODE_LENGTH = 11;
@@ -396,7 +397,9 @@ public class OutgoFragment extends Fragment {
 
         boolean isPosition = (comps.length == VALID_BARCODE_POSITION_LEGHTH);
         boolean isInstruction = (comps.length == VALID_BARCODE_INSTRUCTION_LEGHTH);
-        boolean isQcStamp = (comps.length == VALID_BARCODE_LEGHTH || comps.length == VALID_BARCODE_LEGHTH - 1);
+        boolean isQcStamp = (comps.length == VALID_BARCODE_LEGHTH
+                || comps.length == VALID_BARCODE_LEGHTH - 1
+                || comps.length == VALID_QC_EXTENDED_BARCODE_LENGTH);
         boolean isBzStamp = (comps.length == VALID_BZ_BARCODE_LENGTH || comps.length == VALID_BZ_BARCODE_LENGTH - 1);
 
         if (isPosition) {
@@ -499,13 +502,13 @@ public class OutgoFragment extends Fragment {
                                 po = (qrComps.length >= VALID_BZ_BARCODE_LENGTH && !qrComps[10].trim().isEmpty())
                                         ? qrComps[10].trim() : null;
                             } else {
-                                // Format QC cũ (6-7 cột)
+                                // Format QC (6-7 cột cũ, hoặc 9 cột mở rộng với cột 8 là material)
                                 orderID = qrComps[0].trim();
                                 partNo = qrComps[1].trim();
                                 maker = "P000005";
                                 lot = qrComps[2].trim();
                                 amount = Integer.parseInt(qrComps[4].trim());
-                                po = (qrComps.length == VALID_BARCODE_LEGHTH && !qrComps[6].trim().isEmpty())
+                                po = (qrComps.length >= VALID_BARCODE_LEGHTH && !qrComps[6].trim().isEmpty())
                                         ? qrComps[6].trim() : null;
                             }
 
