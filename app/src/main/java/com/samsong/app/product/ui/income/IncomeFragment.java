@@ -52,7 +52,7 @@ import java.util.Set;
 public class IncomeFragment extends Fragment {
 
     private final int VALID_BARCODE_LEGHTH = 7;
-    private final int VALID_QC_EXTENDED_BARCODE_LENGTH = 9;
+    private final int VALID_MF_EXTENDED_BARCODE_LENGTH = 9;
     private final int VALID_BARCODE_POSITION_LEGHTH = 1;
     private final int VALID_BZ_BARCODE_LENGTH = 11;
     private IncomeViewModel incomeViewModel;
@@ -355,7 +355,7 @@ public class IncomeFragment extends Fragment {
         boolean isPosition = (comps.length == VALID_BARCODE_POSITION_LEGHTH);
         boolean isQcStamp = (comps.length == VALID_BARCODE_LEGHTH
                 || comps.length == VALID_BARCODE_LEGHTH - 1
-                || comps.length == VALID_QC_EXTENDED_BARCODE_LENGTH);
+                || comps.length == VALID_MF_EXTENDED_BARCODE_LENGTH);
         boolean isBzStamp = (comps.length == VALID_BZ_BARCODE_LENGTH || comps.length == VALID_BZ_BARCODE_LENGTH - 1);
 
         if (isPosition) {
